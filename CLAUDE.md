@@ -55,6 +55,17 @@ those repos' CLAUDE.md for the recording war stories; they all apply here).
   keep working as a standalone script. It is vendored from slidesmith — prefer
   porting fixes over diverging.
 
+## 3D scenes
+
+`makeCam` is a hand-written perspective camera (no library — the HTML must stay
+self-contained). Conventions: world z is up, yaw turns about z, pitch tilts
+after that, and the projection returns `[sx, sy, depth, f]` so callers can fog
+by `f` instead of z-buffering. Prefer `osc` (a bounded sweep) over a full orbit
+whenever a scene has a canonical view — a full turn takes the Lorenz butterfly
+edge-on, where it reads as a line. Draw long paths with `drawPath3`, which walks
+table rows directly; `drawTrail3` resamples and is only worth it for short
+windows.
+
 ## Environment facts (this host)
 
 - Playwright lives in `/home/username/code_projects/repos/image_gen_v1/.venv` and
@@ -71,7 +82,7 @@ those repos' CLAUDE.md for the recording war stories; they all apply here).
 ## Verifying work (always, before declaring a change done)
 
 ```bash
-python3 -m pytest tests/ -q            # 123 tests
+python3 -m pytest tests/ -q            # 140 tests
 node --check physicsreel/engine.js
 python3 -m physicsreel demo --seed 42 --out out/demo
 PY=/home/username/code_projects/repos/image_gen_v1/.venv/bin/python

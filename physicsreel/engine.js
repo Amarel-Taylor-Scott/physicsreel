@@ -547,6 +547,24 @@ function readoutFor(key, tv, st) {
       return PLAN.node_spacing
         ? ['node spacing', fmtValue(PLAN.node_spacing, 2) + ' m']
         : ['wavelength', fmtValue(PLAN.wavelength1, 2) + ' m'];
+    case 'lorenz_params':
+      return ['parameters', 'σ ' + fmtValue(PR.sigma, 0) + '   ρ ' + fmtValue(PR.rho, 0)
+                            + '   β ' + fmtValue(PR.beta, 2)];
+    case 'lorenz_sep': {
+      const d = Math.hypot(st[0] - st[3], st[1] - st[4], st[2] - st[5]);
+      return ['twin separation', d < 0.01 ? fmtSci(d) : fmtValue(d, 2)];
+    }
+    case 'attractor':
+      return ['unstable fixed points', '±' + fmtValue(ST.fixed_x, 2)
+                                       + ',  z ' + fmtValue(ST.fixed_z, 0)];
+    case 'tilt': {
+      const th = Math.atan2(Math.hypot(st[0], st[1]), -st[2]) * 180 / Math.PI;
+      return ['tilt θ', fmtValue(th, 1) + '°'];
+    }
+    case 'spin_rate':
+      return ['azimuthal spin φ̇', fmtValue(PR.spin, 2) + ' rad/s'];
+    case 'lz_drift':
+      return ['Lz drift', fmtSci(ST.lz_drift) + ' (conserved)'];
     case 'ratio':
       return ['frequency ratio', PLAN.ratio];
     case 'phase':
@@ -1068,6 +1086,255 @@ function drawLissajous(x2, tv) {
   drawReadouts(x2, tv, [PLAN.A * Math.sin(PLAN.a * t + PLAN.delta)]);
 }
 
+/* ---------------------------------------------------------------- 3D camera */
+/* A perspective camera written by hand — no library, because the output HTML
+ * has to stay self-contained. The camera orbits as a pure function of t, so a
+ * seek still lands on the exact same view. Depth is returned alongside the
+ * screen position so callers can fog distant geometry instead of z-buffering:
+ * these scenes are thin curves and wireframes, where depth cueing reads more
+ * clearly than true occlusion would. */
+function makeCam(tv, o) {
+  // `osc` sweeps the camera back and forth instead of orbiting all the way
+  // round. Some scenes have a canonical view that a full orbit ruins — the
+  // Lorenz butterfly collapses to a line edge-on — but they still need parallax
+  // to read as 3D at all.
+  const rate = o.spin === undefined ? 0.18 : o.spin;
+  const yaw = (o.yaw0 || 0) + (o.osc ? o.osc * Math.sin(tv * rate) : tv * rate);
+  const pitch = o.pitch === undefined ? -0.38 : o.pitch;
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const c = o.center, dist = o.dist, k = o.scale;
+  return function (x, y, z) {
+    const dx = x - c[0], dy = y - c[1], dz = z - c[2];
+    const X = dx * cy - dy * sy;             // yaw about the vertical axis
+    const Y0 = dx * sy + dy * cy;
+    const Y = Y0 * cp - dz * sp;             // then pitch
+    const Z = Y0 * sp + dz * cp;
+    const depth = dist + Y;
+    const f = dist / (depth > 1e-3 ? depth : 1e-3);
+    return [o.ox + X * k * f, o.oy - Z * k * f, depth, f];
+  };
+}
+
+/* Bounds of three trajectory columns, for centring and scaling a 3D scene. */
+function extent3(ix, iy, iz) {
+  const idx = [ix, iy, iz];
+  const mn = [1e30, 1e30, 1e30], mx = [-1e30, -1e30, -1e30];
+  for (let a = 0; a < 3; a++) {
+    for (const v of SIM.data[idx[a]]) {
+      if (v < mn[a]) mn[a] = v;
+      if (v > mx[a]) mx[a] = v;
+    }
+  }
+  const mid = mn.map((v, i) => (v + mx[i]) / 2);
+  const half = mn.map((v, i) => (mx[i] - v) / 2);
+  return { mn, mx, mid, half, radius: Math.max(half[0], half[1], half[2], 1e-6) };
+}
+
+/* A depth-faded 3D polyline sampled backwards through the table. */
+function drawTrail3(x2, tv, back, steps, proj, cols, col, width, alpha) {
+  let prev = null;
+  x2.save();
+  x2.lineCap = 'round'; x2.lineJoin = 'round';
+  for (let k = steps; k >= 0; k--) {
+    const tt = tv - back * (k / steps);
+    if (tt < 0) { prev = null; continue; }
+    const s = sampleWall(tt);
+    const q = proj(s[cols[0]], s[cols[1]], s[cols[2]]);
+    if (prev) {
+      const age = 1 - k / steps;
+      const fog = clamp((q[3] - 0.55) / 0.75, 0.25, 1);
+      x2.globalAlpha = alpha * Math.pow(age, 1.6) * fog;
+      x2.lineWidth = width * (0.55 + 0.75 * q[3]);
+      x2.strokeStyle = col;
+      x2.beginPath(); x2.moveTo(prev[0], prev[1]); x2.lineTo(q[0], q[1]); x2.stroke();
+    }
+    prev = q;
+  }
+  x2.restore();
+  return prev;
+}
+
+/* The path so far, walked straight down the table rows (no resampling: the
+ * samples ARE the curve). Older parts stay visible but dimmer, so an attractor
+ * fills in over the reel instead of chasing its own short tail. */
+function drawPath3(x2, tv, proj, cols, col, width, alpha, opts) {
+  const o = opts || {};
+  const n = SIM.n;
+  const fNow = clamp(simTime(tv) / SIM.dt, 0, n - 1);
+  const upto = Math.floor(fNow);
+  if (upto < 1) return null;
+  const first = o.window ? Math.max(0, upto - Math.round(o.window / SIM.dt)) : 0;
+  const span = upto - first;
+  const maxSeg = o.maxSeg || 1400;
+  const stride = Math.max(1, Math.ceil(span / maxSeg));
+  const floor = o.floor === undefined ? 0.32 : o.floor;
+  const A = SIM.data[cols[0]], B = SIM.data[cols[1]], C = SIM.data[cols[2]];
+
+  x2.save();
+  x2.lineCap = 'round'; x2.lineJoin = 'round';
+  let prev = proj(A[first], B[first], C[first]);
+  for (let i = first + stride; i <= upto; i += stride) {
+    const q = proj(A[i], B[i], C[i]);
+    const age = span > 0 ? (i - first) / span : 1;
+    const fog = clamp((q[3] - 0.55) / 0.75, 0.28, 1);
+    x2.globalAlpha = alpha * (floor + (1 - floor) * age) * fog;
+    x2.lineWidth = width * (0.6 + 0.7 * q[3]);
+    x2.strokeStyle = col;
+    x2.beginPath(); x2.moveTo(prev[0], prev[1]); x2.lineTo(q[0], q[1]); x2.stroke();
+    prev = q;
+  }
+  x2.restore();
+  return prev;
+}
+
+/* Wireframe box round the data, so the rotation is legible as rotation. */
+function drawBox3(x2, proj, e, col, alpha) {
+  const [x0, y0, z0] = e.mn, [x1, y1, z1] = e.mx;
+  const v = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0],
+             [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]].map((q) => proj(q[0], q[1], q[2]));
+  const edges = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4],
+                 [0, 4], [1, 5], [2, 6], [3, 7]];
+  x2.save();
+  x2.lineWidth = 1;
+  for (const [a, b] of edges) {
+    const fog = clamp(((v[a][3] + v[b][3]) / 2 - 0.5) / 0.8, 0.15, 1);
+    x2.globalAlpha = alpha * fog;
+    x2.strokeStyle = col;
+    x2.beginPath(); x2.moveTo(v[a][0], v[a][1]); x2.lineTo(v[b][0], v[b][1]); x2.stroke();
+  }
+  x2.restore();
+}
+
+/* ---------------------------------------------------------------- lorenz */
+function drawLorenz(x2, tv) {
+  const S = LAY.stage, e = stageIn(tv);
+  const st = sampleWall(tv);
+  const ex = extent3(0, 1, 2);
+  const proj = makeCam(tv, {
+    center: ex.mid, dist: ex.radius * 3.1,
+    scale: Math.min(S.w * 0.42 / Math.max(ex.half[0], 1e-6),
+                    S.h * 0.42 / Math.max(ex.half[2], 1e-6)),
+    // Canonical Lorenz view is the x-z plane (yaw 0). Sweep only ±0.22 rad:
+    // enough parallax to read as 3D, not enough to turn a wing edge-on.
+    ox: S.cx, oy: S.cy, yaw0: 0.0, osc: 0.22, spin: 0.26, pitch: -0.16,
+  });
+
+  x2.save();
+  x2.globalAlpha = e;
+  drawBox3(x2, proj, ex, P.ink, e * 0.10);
+
+  // The two unstable fixed points: the centres the trajectory keeps swapping
+  // between. Naming them is the difference between a squiggle and a lesson.
+  for (const sgn of [1, -1]) {
+    const q = proj(sgn * ST.fixed_x, sgn * ST.fixed_x, ST.fixed_z);
+    x2.globalAlpha = e * 0.5;
+    x2.strokeStyle = P.dim;
+    x2.lineWidth = Math.max(1, BASE * 0.0018);
+    const r = Math.max(3, BASE * 0.006) * q[3];
+    x2.beginPath(); x2.arc(q[0], q[1], r, 0, TAU); x2.stroke();
+    x2.beginPath(); x2.moveTo(q[0] - r * 1.7, q[1]); x2.lineTo(q[0] + r * 1.7, q[1]); x2.stroke();
+    x2.beginPath(); x2.moveTo(q[0], q[1] - r * 1.7); x2.lineTo(q[0], q[1] + r * 1.7); x2.stroke();
+  }
+
+  const headB = drawPath3(x2, tv, proj, [3, 4, 5], P.accent2,
+                          Math.max(1.4, BASE * 0.0028), 0.5 * e, { maxSeg: 1500 });
+  const headA = drawPath3(x2, tv, proj, [0, 1, 2], P.accent,
+                          Math.max(1.8, BASE * 0.0036), 0.85 * e, { maxSeg: 1500 });
+  for (const [h, col] of [[headB, P.accent2], [headA, P.accent]]) {
+    if (!h) continue;
+    x2.globalAlpha = e;
+    drawBob(x2, h[0], h[1], Math.max(3.5, BASE * 0.009 * h[3]), col, !!BG.glow);
+  }
+  x2.restore();
+
+  drawReadouts(x2, tv, st);
+}
+
+/* ---------------------------------------------------------------- spherical pendulum */
+function drawSphericalPendulum(x2, tv) {
+  const S = LAY.stage, e = stageIn(tv);
+  const st = sampleWall(tv);
+  const L = ST.length;
+  const proj = makeCam(tv, {
+    center: [0, 0, -L * 0.25], dist: L * 3.4, scale: Math.min(S.w, S.h) * 0.36 / L,
+    ox: S.cx, oy: S.cy, spin: 0.13, pitch: -0.42,
+  });
+
+  x2.save();
+  x2.globalAlpha = e;
+
+  // The sphere the bob is confined to, as a few latitude/longitude rings.
+  x2.lineWidth = 1;
+  for (let li = 1; li <= 3; li++) {
+    const th = (Math.PI / 2) * (li / 3.4) + 0.35;
+    const zr = -L * Math.cos(th), rr = L * Math.sin(th);
+    x2.beginPath();
+    for (let i = 0; i <= 72; i++) {
+      const a = (i / 72) * TAU;
+      const q = proj(rr * Math.cos(a), rr * Math.sin(a), zr);
+      if (i === 0) x2.moveTo(q[0], q[1]); else x2.lineTo(q[0], q[1]);
+    }
+    x2.globalAlpha = e * 0.10;
+    x2.strokeStyle = P.ink;
+    x2.stroke();
+  }
+  for (let mi = 0; mi < 6; mi++) {
+    const a = (mi / 6) * Math.PI;
+    x2.beginPath();
+    for (let i = 0; i <= 48; i++) {
+      const th = 0.25 + (i / 48) * (Math.PI * 0.62);
+      const q = proj(L * Math.sin(th) * Math.cos(a), L * Math.sin(th) * Math.sin(a),
+                     -L * Math.cos(th));
+      if (i === 0) x2.moveTo(q[0], q[1]); else x2.lineTo(q[0], q[1]);
+    }
+    x2.globalAlpha = e * 0.07;
+    x2.strokeStyle = P.ink;
+    x2.stroke();
+  }
+
+  // Ground track: the path projected onto the horizontal plane. The rosette is
+  // much easier to read down there than on the sphere itself.
+  const floorZ = -L * 1.06;
+  let prevG = null;
+  const gBack = Math.min(tv, 14.0);
+  for (let k = 240; k >= 0; k--) {
+    const tt = tv - gBack * (k / 240);
+    if (tt < 0) { prevG = null; continue; }
+    const s2 = sampleWall(tt);
+    const q = proj(s2[0], s2[1], floorZ);
+    if (prevG) {
+      x2.globalAlpha = e * 0.32 * Math.pow(1 - k / 240, 1.5);
+      x2.strokeStyle = P.accent2;
+      x2.lineWidth = Math.max(1.2, BASE * 0.0022);
+      x2.beginPath(); x2.moveTo(prevG[0], prevG[1]); x2.lineTo(q[0], q[1]); x2.stroke();
+    }
+    prevG = q;
+  }
+
+  const head = drawPath3(x2, tv, proj, [0, 1, 2], P.accent,
+                         Math.max(1.9, BASE * 0.0038), 0.9 * e,
+                         { maxSeg: 1200, floor: 0.28 });
+
+  const pivot = proj(0, 0, 0);
+  const bob = proj(st[0], st[1], st[2]);
+  x2.globalAlpha = e * 0.85;
+  drawRod(x2, pivot[0], pivot[1], bob[0], bob[1], P.ink, Math.max(1.6, BASE * 0.003));
+  // vertical drop line to the ground track — sells the third dimension
+  const under = proj(st[0], st[1], floorZ);
+  x2.globalAlpha = e * 0.30;
+  x2.setLineDash([4, 5]);
+  drawRod(x2, bob[0], bob[1], under[0], under[1], P.dim, 1);
+  x2.setLineDash([]);
+  x2.globalAlpha = e;
+  x2.fillStyle = P.ink;
+  x2.beginPath(); x2.arc(pivot[0], pivot[1], Math.max(3, BASE * 0.0065), 0, TAU); x2.fill();
+  drawBob(x2, bob[0], bob[1], Math.max(5, BASE * 0.016 * bob[3]), P.accent, !!BG.glow);
+  x2.restore();
+
+  drawReadouts(x2, tv, st);
+}
+
 /* ---------------------------------------------------------------- dispatch */
 const RENDERERS = {
   double_pendulum: drawDoublePendulum,
@@ -1077,6 +1344,8 @@ const RENDERERS = {
   projectile: drawProjectile,
   wave: drawWave,
   lissajous: drawLissajous,
+  lorenz: drawLorenz,
+  spherical_pendulum: drawSphericalPendulum,
 };
 
 function drawViz(x2, tv) {

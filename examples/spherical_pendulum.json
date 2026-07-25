@@ -1,0 +1,13 @@
+{
+  "title": "A pendulum that never repeats",
+  "kicker": "spherical pendulum",
+  "system": "spherical_pendulum",
+  "params": {
+    "length": 1.0,
+    "theta_deg": 55.0,
+    "spin": 1.9,
+    "time_scale": 1.0
+  },
+  "takeaway": "Let a pendulum swing in three dimensions and the arc becomes a rosette that slowly turns.",
+  "cta": "save this one"
+}

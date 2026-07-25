@@ -24,7 +24,7 @@ python3 -m physicsreel record out/double_pendulum-lab-42.html
 More:
 
 ```bash
-python3 -m physicsreel systems                    # the seven simulations
+python3 -m physicsreel systems                    # the nine simulations
 python3 -m physicsreel params double_pendulum     # one system's parameters
 python3 -m physicsreel themes                     # the four visual engines
 python3 -m physicsreel demo --seed 42             # one reel per system
@@ -32,7 +32,7 @@ python3 -m physicsreel generate --system orbit --params preset=two_body,orbits=2
 python3 -m physicsreel generate --scene examples/wave.json --theme cosmos
 ```
 
-## The seven systems
+## The nine systems
 
 | system | what you see | conserves |
 |---|---|---|
@@ -41,6 +41,8 @@ python3 -m physicsreel generate --scene examples/wave.json --theme cosmos
 | `orbit` | gravitational two-body ellipse, or the Chenciner–Montgomery figure-eight | energy (symplectic) |
 | `spring` | damped oscillator: under vs critical vs over, with the displacement graph | **nothing** — damping removes it |
 | `projectile` | vacuum vs quadratic air drag, two shots racing, apex and range marked | only the vacuum shot |
+| `lorenz` | **3D** — the Lorenz attractor drawing itself, with a twin started 1e-5 away | nothing: it is dissipative |
+| `spherical_pendulum` | **3D** — a pendulum swinging in three dimensions, tracing a precessing rosette | energy *and* vertical angular momentum Lz |
 | `wave` | 1D superposition: beats, standing waves or interference | closed form |
 | `lissajous` | x = A·sin(at+δ), y = B·sin(bt) drawn progressively | closed form |
 
@@ -102,6 +104,27 @@ exactly one re-sync cycle. A `spring` runs until it has **finished settling** �
 4.6/ζωₙ, on the slowest setup on screen — because a flat 20 s left the classic
 ζ=0.12 triptych motionless for most of the reel.
 
+## 3D without a 3D library
+
+`lorenz` and `spherical_pendulum` are genuinely three-dimensional, rendered by a
+perspective camera written by hand in `engine.js`. There is no three.js and no
+WebGL: the output HTML has to stay self-contained, and a hand-rolled camera also
+stays a pure function of `t`, so a seek lands on the exact same view.
+
+- The camera orbits (or **sweeps**, via `osc`) as a function of `t`. Sweeping
+  matters: some scenes have a canonical view that a full orbit destroys — the
+  Lorenz butterfly collapses to a line edge-on — so it rocks ±0.22 rad around
+  the x–z plane instead, which keeps both wings open while still giving parallax.
+- Depth is returned with every projected point and used for **fog and line
+  weight** rather than a z-buffer. These scenes are thin curves and wireframes,
+  where depth cueing reads more clearly than true occlusion.
+- The path is drawn by walking the **table rows directly** rather than
+  resampling — the samples *are* the curve — so an attractor accumulates its
+  full history at ~1500 segments a frame without cost.
+- A wireframe bounding box (Lorenz) and a wire sphere plus ground track
+  (spherical pendulum) give the eye something rigid to read the rotation
+  against. The pendulum's ground track is also the clearest view of the rosette.
+
 ## Themes
 
 | theme | look |
@@ -132,7 +155,7 @@ QA stills: `--shots "1.6,9,20"`. Sizes: `portrait` (default), `square`,
 ## Verifying
 
 ```bash
-python3 -m pytest tests/ -q     # 123 tests
+python3 -m pytest tests/ -q     # 140 tests
 node --check physicsreel/engine.js
 ```
 

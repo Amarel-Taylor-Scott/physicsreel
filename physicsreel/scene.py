@@ -105,6 +105,33 @@ SYSTEMS: dict[str, dict] = {
             "seconds": SECONDS,
         },
     },
+    "lorenz": {
+        "blurb": "the Lorenz attractor in 3D, with a twin started 1e-5 away",
+        "conserves": "nothing — it is dissipative; volumes contract onto the attractor",
+        "params": {
+            "sigma": _f(10.0, 0.1, 50.0, "", "Prandtl number σ"),
+            "rho": _f(28.0, 0.1, 100.0, "", "Rayleigh number ρ (28 is the classic)"),
+            "beta": _f(8.0 / 3.0, 0.05, 10.0, "", "geometric factor β"),
+            "x0": _f(1.0, -30.0, 30.0, "", "initial x"),
+            "y0": _f(1.0, -30.0, 30.0, "", "initial y"),
+            "z0": _f(1.0, 0.0, 60.0, "", "initial z"),
+            "delta": _f(1e-5, 0.0, 1.0, "", "how far the twin starts off in x"),
+            "time_scale": _f(1.6, 0.05, 20.0, "x", "simulated seconds per wall second"),
+            "seconds": SECONDS,
+        },
+    },
+    "spherical_pendulum": {
+        "blurb": "a pendulum free to swing in 3D — rosettes, not arcs",
+        "conserves": "energy and vertical angular momentum Lz",
+        "params": {
+            "length": _f(1.0, 0.05, 5.0, "m", "rod length"),
+            "theta_deg": _f(55.0, 5.0, 160.0, "deg", "tilt from straight down"),
+            "spin": _f(1.9, -12.0, 12.0, "rad/s", "initial azimuthal rate φ̇"),
+            "g": _f(G, 0.1, 100.0, "m/s^2", "gravity"),
+            "time_scale": _f(1.0, 0.05, 10.0, "x", "simulated seconds per wall second"),
+            "seconds": SECONDS,
+        },
+    },
     "wave": {
         "blurb": "1D superposition: interference, standing waves or beats",
         "conserves": "closed form (superposition), evaluated directly",
@@ -202,6 +229,17 @@ def _validate_cross(system: str, p: dict, errors: list[str]) -> None:
         if _num(p.get("x0")) and _num(p.get("v0")) and p.get("x0") == 0 and p.get("v0") == 0 \
                 and not p.get("drive_force"):
             errors.append("params: x0, v0 and drive_force are all zero — nothing would move")
+    if system == "spherical_pendulum":
+        # theta -> 0 is the coordinate singularity of the spherical frame (phi
+        # is undefined straight down), not a physical limit.
+        if _num(p.get("theta_deg")) and p["theta_deg"] < 5.0:
+            errors.append("params.theta_deg below 5 deg sits on the coordinate "
+                          "singularity of the spherical frame — tilt it further")
+    if system == "lorenz":
+        if _num(p.get("rho")) and p["rho"] <= 1.0:
+            errors.append(f"params.rho={p['rho']} is at or below 1 — the origin is "
+                          "stable there and the trajectory just decays to a point; "
+                          "the attractor needs rho > 24.74")
     if system == "lissajous":
         a, b = p.get("a"), p.get("b")
         if _num(a) and _num(b) and int(a) == int(b) and p.get("delta_deg") in (0, 180, 360):

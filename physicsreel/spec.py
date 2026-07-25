@@ -40,6 +40,8 @@ RATES = {
     "pendulum_wave": 60,
     "spring": 60,
     "projectile": 60,
+    "lorenz": 120,
+    "spherical_pendulum": 120,
 }
 
 READOUTS = {
@@ -48,6 +50,8 @@ READOUTS = {
     "orbit": ["bodies", "orbit_energy", "drift", "orbit_period"],
     "spring": ["zeta", "omega_n", "displacement"],
     "projectile": ["launch", "drag", "ranges", "slowmo"],
+    "lorenz": ["lorenz_params", "lorenz_sep", "attractor"],
+    "spherical_pendulum": ["tilt", "spin_rate", "lz_drift"],
     "wave": ["freqs", "beat", "wavelength"],
     "lissajous": ["ratio", "phase", "progress"],
 }
@@ -84,7 +88,8 @@ def natural_seconds(system: str, p: dict) -> float:
         return 18.0
     if system == "spring":
         return spring_seconds(p)
-    return {"double_pendulum": 22.0, "orbit": 22.0, "projectile": 17.0}[system]
+    return {"double_pendulum": 22.0, "orbit": 22.0, "projectile": 17.0,
+            "lorenz": 24.0, "spherical_pendulum": 22.0}[system]
 
 
 def spring_seconds(p: dict) -> float:

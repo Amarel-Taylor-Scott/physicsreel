@@ -574,12 +574,114 @@ def wave_value(plan: dict, x: float, t: float) -> float:
                for c in plan["components"])
 
 
+
+# ---------------------------------------------------------------- 3D systems
+
+def lorenz_deriv(sigma: float, rho: float, beta: float):
+    """The Lorenz system — the original demonstration that a deterministic,
+    three-equation model can be unpredictable."""
+    def f(_t, y):
+        x, yy, z = y
+        return [sigma * (yy - x), x * (rho - z) - yy, x * yy - beta * z]
+    return f
+
+
+def sim_lorenz(p: dict, wall_dur: float, rate: int) -> Trajectory:
+    sigma, rho, beta = p["sigma"], p["rho"], p["beta"]
+    sim_dur = wall_dur * p["time_scale"]
+    n, dt, substeps, h, ts = _grid(wall_dur, rate, sim_dur, 1.0 / 4000)
+
+    deriv = lorenz_deriv(sigma, rho, beta)
+    yA = [p["x0"], p["y0"], p["z0"]]
+    yB = [p["x0"] + p["delta"], p["y0"], p["z0"]]
+    rowsA, _ = _integrate(deriv, yA, n, dt, substeps, h, lambda _t, y: [y[0], y[1], y[2]])
+    rowsB, _ = _integrate(deriv, yB, n, dt, substeps, h, lambda _t, y: [y[0], y[1], y[2]])
+    rows = [a + b for a, b in zip(rowsA, rowsB)]
+
+    seps = [math.dist(a, b) for a, b in zip(rowsA, rowsB)]
+    ext = [max(abs(r[i]) for r in rowsA) for i in range(3)]
+    zs = [r[2] for r in rowsA]
+    # The two fixed points either side of the origin — the wings' centres.
+    fixed_z = rho - 1.0
+    fixed_x = math.sqrt(beta * fixed_z) if beta * fixed_z > 0 else 0.0
+    return Trajectory(
+        ["xa", "ya", "za", "xb", "yb", "zb"], _columns(rows), dt, rate, ts, sim_dur,
+        {"sigma": sigma, "rho": rho, "beta": beta,
+         "sep0": p["delta"], "sep_max": max(seps),
+         "extent": ext, "z_lo": min(zs), "z_hi": max(zs),
+         "fixed_x": fixed_x, "fixed_z": fixed_z,
+         "step_h": h, "reach": max(ext), "dims": 3},
+    )
+
+
+def spherical_deriv(g: float, L: float):
+    """A pendulum free to swing in 3D. State is (θ, θ̇, φ, φ̇) in spherical
+    coordinates measured from straight down; φ̇ blows up near θ=0, which is the
+    coordinate singularity, not physics — scenes keep θ away from it."""
+    def f(_t, y):
+        th, thd, _ph, phd = y
+        s, c = math.sin(th), math.cos(th)
+        if abs(s) < 1e-7:
+            s = math.copysign(1e-7, s if s != 0 else 1.0)
+        thdd = s * c * phd * phd - (g / L) * s
+        phdd = -2.0 * (c / s) * thd * phd
+        return [thd, thdd, phd, phdd]
+    return f
+
+
+def sim_spherical_pendulum(p: dict, wall_dur: float, rate: int) -> Trajectory:
+    L, g = p["length"], p["g"]
+    sim_dur = wall_dur * p["time_scale"]
+    n, dt, substeps, h, ts = _grid(wall_dur, rate, sim_dur, 1.0 / 3000)
+
+    th0 = math.radians(p["theta_deg"])
+    phd0 = p["spin"]
+    y0 = [th0, 0.0, 0.0, phd0]
+    deriv = spherical_deriv(g, L)
+
+    def energy(y):
+        th, thd, _ph, phd = y
+        v2 = L * L * (thd * thd + math.sin(th) ** 2 * phd * phd)
+        return 0.5 * v2 - g * L * math.cos(th)
+
+    # Lz = m L² sin²θ · φ̇ is conserved (no torque about the vertical), which is
+    # a second, independent check on the integrator.
+    def lz(y):
+        return L * L * math.sin(y[0]) ** 2 * y[3]
+
+    dE = _Drift(energy(y0))
+    dL = _Drift(lz(y0) if abs(lz(y0)) > 1e-12 else 1.0)
+    lz0 = lz(y0)
+
+    def emit(_t, y):
+        th, _thd, ph, _phd = y
+        return [L * math.sin(th) * math.cos(ph),
+                L * math.sin(th) * math.sin(ph),
+                -L * math.cos(th)]
+
+    def probe(_t, y):
+        dE.add(energy(y))
+        dL.add(lz(y) if abs(lz0) > 1e-12 else 1.0)
+
+    rows, _ = _integrate(deriv, y0, n, dt, substeps, h, emit, probe=probe)
+    cols = _columns(rows)
+    ext = [max(abs(v) for v in c) for c in cols]
+    return Trajectory(
+        ["x", "y", "z"], cols, dt, rate, ts, sim_dur,
+        {"length": L, "g": g, "theta0": th0, "spin": phd0,
+         "energy": dE.e0, "energy_drift": dE.rel, "lz": lz0, "lz_drift": dL.rel,
+         "extent": ext, "step_h": h, "reach": L, "dims": 3},
+    )
+
+
 SIMULATORS = {
     "double_pendulum": sim_double_pendulum,
     "pendulum_wave": sim_pendulum_wave,
     "orbit": sim_orbit,
     "spring": sim_spring,
     "projectile": sim_projectile,
+    "lorenz": sim_lorenz,
+    "spherical_pendulum": sim_spherical_pendulum,
 }
 
 ANALYTIC = {

@@ -265,3 +265,72 @@ def test_analytic_systems_ship_no_table(system):
     assert block["kind"] == "analytic"
     assert "data" not in block
     assert block["plan"]
+
+
+# ---------------------------------------------------------------- 3D systems
+
+def test_lorenz_fixed_points_match_the_algebra():
+    """The two wing centres sit at (±√(β(ρ−1)), ±√(β(ρ−1)), ρ−1)."""
+    tr, p = sim("lorenz", wall=20.0, rate=120)
+    assert tr.stats["fixed_z"] == pytest.approx(p["rho"] - 1.0)
+    assert tr.stats["fixed_x"] == pytest.approx(
+        math.sqrt(p["beta"] * (p["rho"] - 1.0)), rel=1e-9)
+
+
+def test_lorenz_is_chaotic_and_bounded():
+    tr, _ = sim("lorenz", wall=20.0, rate=120, rho=28.0, delta=1e-5)
+    assert tr.stats["sep0"] == pytest.approx(1e-5)
+    assert tr.stats["sep_max"] > 5.0, tr.stats["sep_max"]
+    for col in tr.data:
+        assert all(math.isfinite(v) for v in col)
+        assert max(abs(v) for v in col) < 200.0     # stays on the attractor
+
+
+def test_lorenz_below_the_chaotic_threshold_settles():
+    """True-negative control: at ρ = 13 (below ≈24.74) the wing centres are
+    stable, so the twins converge instead of diverging. Without this, 'sep_max
+    is large' could just mean the integrator is blowing up for any input."""
+    tr, _ = sim("lorenz", wall=20.0, rate=120, rho=13.0, delta=1e-5)
+    assert tr.stats["sep_max"] < 1.0, tr.stats["sep_max"]
+    n = len(tr.data[0])
+    tail = math.dist([c[n - 1] for c in tr.data[:3]], [c[n - 1] for c in tr.data[3:]])
+    assert tail < 1e-3, tail
+
+
+def test_spherical_pendulum_conserves_energy_and_lz():
+    """Two independent invariants: energy, and Lz (no torque about vertical)."""
+    tr, _ = sim("spherical_pendulum", wall=20.0, rate=120)
+    assert tr.stats["energy_drift"] < 1e-7, tr.stats["energy_drift"]
+    assert tr.stats["lz_drift"] < 1e-7, tr.stats["lz_drift"]
+
+
+def test_spherical_pendulum_stays_on_its_sphere():
+    """The rod is rigid: every sampled position must sit at radius L."""
+    tr, p = sim("spherical_pendulum", wall=20.0, rate=120)
+    xs, ys, zs = tr.data
+    for x, y, z in zip(xs, ys, zs):
+        assert math.sqrt(x * x + y * y + z * z) == pytest.approx(p["length"], rel=1e-9)
+
+
+def test_spherical_pendulum_with_no_spin_stays_planar():
+    """Reduction control: with φ̇ = 0 it degenerates to an ordinary planar
+    pendulum, so the out-of-plane coordinate must stay at zero."""
+    tr, _ = sim("spherical_pendulum", wall=20.0, rate=120, spin=0.0, theta_deg=40.0)
+    assert max(abs(v) for v in tr.data[1]) < 1e-9
+    assert tr.stats["lz"] == pytest.approx(0.0, abs=1e-12)
+
+
+def test_spherical_pendulum_planar_limit_matches_the_exact_period():
+    """With no spin the motion IS a simple pendulum, so its period must match
+    the exact elliptic-integral period for that amplitude."""
+    tr, p = sim("spherical_pendulum", wall=30.0, rate=240, spin=0.0,
+                theta_deg=40.0, time_scale=1.0)
+    xs = tr.data[0]
+    dt = tr.dt
+    # time between successive upward zero-crossings of x = one full period
+    crossings = [i * dt for i in range(1, len(xs))
+                 if xs[i - 1] <= 0 < xs[i]]
+    assert len(crossings) >= 2
+    measured = crossings[1] - crossings[0]
+    expected = physics.pendulum_period(p["length"], p["g"], math.radians(40.0))
+    assert measured == pytest.approx(expected, rel=5e-3)

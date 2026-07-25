@@ -1,0 +1,14 @@
+{
+  "title": "The shape of unpredictability",
+  "kicker": "Lorenz attractor",
+  "system": "lorenz",
+  "params": {
+    "sigma": 10.0,
+    "rho": 28.0,
+    "beta": 2.6666666667,
+    "delta": 1e-05,
+    "time_scale": 1.6
+  },
+  "takeaway": "Three equations, no randomness. Two starts a hundred-thousandth apart end up on opposite wings.",
+  "cta": "follow for more physics"
+}
