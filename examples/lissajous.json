@@ -1,0 +1,13 @@
+{
+  "title": "Why the curve closes",
+  "kicker": "Lissajous figure",
+  "system": "lissajous",
+  "params": {
+    "a": 3,
+    "b": 2,
+    "delta_deg": 90.0,
+    "cycles": 2.0
+  },
+  "takeaway": "A whole-number frequency ratio closes the figure. Anything irrational never repeats \u2014 it fills the box.",
+  "cta": "save this one"
+}

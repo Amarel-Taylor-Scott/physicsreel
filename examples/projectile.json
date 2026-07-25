@@ -1,0 +1,12 @@
+{
+  "title": "Air resistance is not a rounding error",
+  "kicker": "vacuum vs drag",
+  "system": "projectile",
+  "params": {
+    "v0": 34.0,
+    "angle_deg": 46.0,
+    "drag_k": 0.013
+  },
+  "takeaway": "Same launch, same gravity. The air takes almost half the range \u2014 and moves the apex closer.",
+  "cta": "follow for more physics"
+}

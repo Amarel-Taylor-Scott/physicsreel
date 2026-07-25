@@ -82,8 +82,32 @@ def natural_seconds(system: str, p: dict) -> float:
         return wave_plan(p)["natural_period"] * p["cycles"]
     if system == "lissajous":
         return 18.0
-    return {"double_pendulum": 22.0, "orbit": 22.0, "spring": 20.0,
-            "projectile": 17.0}[system]
+    if system == "spring":
+        return spring_seconds(p)
+    return {"double_pendulum": 22.0, "orbit": 22.0, "projectile": 17.0}[system]
+
+
+def spring_seconds(p: dict) -> float:
+    """Wall seconds for a spring reel: long enough to *finish settling*, and no
+    longer. A flat 20 s left the classic ζ=0.12 triptych motionless for most of
+    the reel, because it is 99% decayed in about 8 s of physics.
+
+    Decay rate is ζωₙ while underdamped; an overdamped oscillator crawls back on
+    its slow root ωₙ(ζ − √(ζ²−1)). The slowest setup on screen sets the length.
+    A driven oscillator never settles, so it gets a fixed window instead.
+    """
+    from .physics import spring_setups
+    if p.get("drive_force"):
+        return 18.0
+    rates = []
+    for s in spring_setups(p):
+        z, wn = s["zeta"], s["wn"]
+        if z <= 0:
+            return 18.0                       # undamped: rings forever
+        rates.append(z * wn if z <= 1.0 else wn * (z - math.sqrt(z * z - 1.0)))
+    slowest = min(rates)
+    settle = 4.6 / slowest                    # ~99% of the initial envelope
+    return max(6.0, settle * 1.15) / max(p.get("time_scale", 1.0), 1e-6)
 
 
 def plan_timeline(system: str, p: dict, rng: Rng) -> dict:

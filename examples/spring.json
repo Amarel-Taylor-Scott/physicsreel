@@ -1,0 +1,13 @@
+{
+  "title": "Under, critical, over",
+  "kicker": "damped oscillation",
+  "system": "spring",
+  "params": {
+    "compare": "damping",
+    "k": 22.0,
+    "x0": 0.35,
+    "time_scale": 0.8
+  },
+  "takeaway": "Critical damping is the fastest return with no overshoot. That is why door closers are tuned to it.",
+  "cta": "follow for more physics"
+}

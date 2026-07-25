@@ -1,0 +1,13 @@
+{
+  "title": "A thousandth of a radian",
+  "kicker": "deterministic chaos",
+  "system": "double_pendulum",
+  "params": {
+    "theta1_deg": 125.0,
+    "theta2_deg": -15.0,
+    "delta": 0.001,
+    "time_scale": 0.55
+  },
+  "takeaway": "Both pendulums obey the same equations, started 0.001 rad apart. Determinism does not mean predictability.",
+  "cta": "follow for more physics"
+}

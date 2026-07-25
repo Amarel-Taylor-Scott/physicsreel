@@ -1,0 +1,13 @@
+{
+  "title": "Two waves, one beat",
+  "kicker": "superposition",
+  "system": "wave",
+  "params": {
+    "kind": "beats",
+    "f1": 1.0,
+    "f2": 1.12,
+    "cycles": 3.0
+  },
+  "takeaway": "Two close frequencies do not blur together \u2014 they pulse, at exactly the difference between them.",
+  "cta": "follow for more waves"
+}

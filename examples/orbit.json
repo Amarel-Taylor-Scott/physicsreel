@@ -1,0 +1,11 @@
+{
+  "title": "Three bodies, one figure-eight",
+  "kicker": "Chenciner-Montgomery orbit",
+  "system": "orbit",
+  "params": {
+    "preset": "figure_eight",
+    "orbits": 3.0
+  },
+  "takeaway": "Three equal masses chasing each other around a single closed path \u2014 a periodic solution to the three-body problem.",
+  "cta": "follow for more orbits"
+}

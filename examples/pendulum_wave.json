@@ -1,0 +1,14 @@
+{
+  "title": "Fifteen pendulums, zero connections",
+  "kicker": "pendulum wave",
+  "system": "pendulum_wave",
+  "params": {
+    "n": 15,
+    "cycle": 26.0,
+    "base_swings": 24,
+    "amplitude_deg": 15.0,
+    "cycles": 1.0
+  },
+  "takeaway": "Nothing links them. The travelling wave is just their periods forming an arithmetic sequence \u2014 and it re-syncs exactly.",
+  "cta": "save this one"
+}
