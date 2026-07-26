@@ -1447,61 +1447,91 @@ function drawBg(t) {
   ctx.restore();
 }
 
-/* ---------------------------------------------------------------- post fx */
-let grainTiles = [], grainSeq = [], scanPat = null;
+/* ---------------------------------------------------------------- post fx
+ * Post-processing used to cost 30-55 ms of every frame: ~60 tiled drawImages
+ * for the grain (in `overlay` mode, i.e. a full-frame per-pixel blend each),
+ * a pattern fill for the scanlines and a fresh radial gradient for the
+ * vignette. All of it is static except the grain's offset, so it is baked once
+ * per resize into two device-resolution layers and blitted twice per frame.
+ */
+let grainLayers = [], grainSeq = [], staticOverlay = null;
+const GRAIN_PAD = 256;
+
 function initPost() {
-  grainTiles = []; grainSeq = [];
+  const dw = Math.max(1, Math.round(W * DPR)), dh = Math.max(1, Math.round(H * DPR));
+  grainLayers = []; grainSeq = [];
   const r = rngFor('grain');
-  for (let k = 0; k < 3; k++) {
-    const c = document.createElement('canvas');
-    c.width = 192; c.height = 192;
-    const x2 = c.getContext('2d');
-    const id = x2.createImageData(192, 192);
-    for (let i = 0; i < id.data.length; i += 4) {
-      const v = (r.f() * 255) | 0;
-      id.data[i] = v; id.data[i + 1] = v; id.data[i + 2] = v; id.data[i + 3] = 255;
+  if ((BG.grain || 0) > 0.001) {
+    // One 256px noise tile per layer, pre-tiled into a frame-sized canvas with
+    // a margin, so the per-frame offset still animates it with ONE drawImage.
+    for (let k = 0; k < 3; k++) {
+      const tile = document.createElement('canvas');
+      tile.width = 256; tile.height = 256;
+      const tx = tile.getContext('2d');
+      const id = tx.createImageData(256, 256);
+      for (let i = 0; i < id.data.length; i += 4) {
+        const v = (r.f() * 255) | 0;
+        id.data[i] = v; id.data[i + 1] = v; id.data[i + 2] = v; id.data[i + 3] = 255;
+      }
+      tx.putImageData(id, 0, 0);
+      const layer = document.createElement('canvas');
+      layer.width = dw + GRAIN_PAD; layer.height = dh + GRAIN_PAD;
+      const lx = layer.getContext('2d');
+      for (let y = 0; y < layer.height; y += 256) {
+        for (let x = 0; x < layer.width; x += 256) lx.drawImage(tile, x, y);
+      }
+      grainLayers.push(layer);
     }
-    x2.putImageData(id, 0, 0);
-    grainTiles.push(c);
+    for (let i = 0; i < 64; i++) grainSeq.push([r.i(0, GRAIN_PAD - 1), r.i(0, GRAIN_PAD - 1), r.i(0, 2)]);
   }
-  for (let i = 0; i < 64; i++) grainSeq.push([r.i(0, 191), r.i(0, 191), r.i(0, 2)]);
-  scanPat = null;
-  if (BG.scanlines) {
-    scanPat = document.createElement('canvas');
-    scanPat.width = 4; scanPat.height = 3;
-    const x2 = scanPat.getContext('2d');
-    x2.fillStyle = 'rgba(0,0,0,1)';
-    x2.fillRect(0, 2, 4, 1);
+
+  // Scanlines + vignette never change: bake both into one layer, alpha included.
+  staticOverlay = null;
+  const vig = BG.vignette || 0;
+  if (BG.scanlines || vig > 0.005) {
+    const c = document.createElement('canvas');
+    c.width = dw; c.height = dh;
+    const x2 = c.getContext('2d');
+    if (BG.scanlines) {
+      const pat = document.createElement('canvas');
+      pat.width = 4; pat.height = 3;
+      const px = pat.getContext('2d');
+      px.fillStyle = 'rgba(0,0,0,1)';
+      px.fillRect(0, 2, 4, 1);
+      x2.globalAlpha = BG.scanlines;
+      x2.fillStyle = x2.createPattern(pat, 'repeat');
+      x2.fillRect(0, 0, dw, dh);
+      x2.globalAlpha = 1;
+    }
+    if (vig > 0.005) {
+      const dark = P.mode !== 'light';
+      const base = Math.min(dw, dh);
+      const g = x2.createRadialGradient(dw / 2, dh / 2, base * 0.35,
+                                        dw / 2, dh / 2, Math.max(dw, dh) * 0.75);
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(1, dark ? `rgba(0,0,6,${vig})` : `rgba(46,32,14,${vig})`);
+      x2.fillStyle = g; x2.fillRect(0, 0, dw, dh);
+    }
+    staticOverlay = c;
   }
 }
 
 function drawPost(t) {
   const grain = BG.grain || 0;
-  if (grain > 0.001) {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);          // layers are device-resolution
+  if (grain > 0.001 && grainLayers.length) {
     const [ox, oy, ti] = grainSeq[Math.floor(t * 24) % grainSeq.length];
-    ctx.save();
     ctx.globalAlpha = grain;
     ctx.globalCompositeOperation = 'overlay';
-    const tile = grainTiles[ti];
-    for (let y = -oy; y < H; y += 192) for (let x = -ox; x < W; x += 192) ctx.drawImage(tile, x, y);
-    ctx.restore();
+    ctx.drawImage(grainLayers[ti], -ox, -oy);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
   }
-  if (scanPat && BG.scanlines) {
-    ctx.save();
-    ctx.globalAlpha = BG.scanlines;
-    ctx.fillStyle = ctx.createPattern(scanPat, 'repeat');
-    ctx.fillRect(0, 0, W, H);
-    ctx.restore();
-  }
-  const v = BG.vignette || 0;
-  if (v > 0.005) {
-    const dark = P.mode !== 'light';
-    const g = ctx.createRadialGradient(W / 2, H / 2, BASE * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
-    g.addColorStop(0, 'rgba(0,0,0,0)');
-    g.addColorStop(1, dark ? `rgba(0,0,6,${v})` : `rgba(46,32,14,${v})`);
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  }
+  if (staticOverlay) ctx.drawImage(staticOverlay, 0, 0);
+  ctx.restore();
 }
+
 
 /* ---------------------------------------------------------------- audio */
 let ac = null, master = null, schedTimer = null;
@@ -1685,6 +1715,14 @@ function stopAudio() {
 
 /* ---------------------------------------------------------------- frame */
 function renderSection(fn, tLocal, alpha) {
+  // Opaque section: draw straight to the stage. The offscreen layer only earns
+  // its full-frame clear + composite during the two crossfades.
+  if (alpha >= 0.999) {
+    ctx.save();
+    fn(ctx, tLocal);
+    ctx.restore();
+    return;
+  }
   const x2 = L.x;
   x2.save();
   x2.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -1696,6 +1734,7 @@ function renderSection(fn, tLocal, alpha) {
   ctx.drawImage(L.c, 0, 0, W, H);
   ctx.restore();
 }
+
 
 const xfp = (t, b) => smooth(clamp((t - (b - XF / 2)) / XF));
 
