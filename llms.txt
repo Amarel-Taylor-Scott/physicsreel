@@ -1,0 +1,41 @@
+# physicsreel
+
+> Deterministic physics-simulation reels: one scene → self-contained canvas HTML → social MP4 (double pendulum, three-body, wave pendulums). Deterministic physics-simulation reels: one scene in, one self-contained HTML out, social-ready MP4 from the bundled recorder.
+
+## Start here
+
+- [README](https://github.com/Amarel-Taylor-Scott/physicsreel/blob/main/README.md): what it is and how to use it
+
+## On the front page
+
+- [The nine systems](https://github.com/Amarel-Taylor-Scott/physicsreel/blob/main/README.md#the-nine-systems): Each reel prints what it does not conserve, too. A damped spring that claimed to conserve energy would be teaching something false.
+- [Scenes](https://github.com/Amarel-Taylor-Scott/physicsreel/blob/main/README.md#scenes): A scene is a small JSON file. Every parameter is optional, physicsreel params lists the defaults, ranges and meanings.
+- [Why the physics runs in Python](https://github.com/Amarel-Taylor-Scott/physicsreel/blob/main/README.md#why-the-physics-runs-in-python): The house rule across these repos is that every frame must be a pure function of t: that is what makes seeking exact and ?fixedstep=1 recording deterministic.
+- [3D without a 3D library](https://github.com/Amarel-Taylor-Scott/physicsreel/blob/main/README.md#3d-without-a-3d-library): lorenz and spherical_pendulum are genuinely three-dimensional, rendered by a perspective camera written by hand in engine.js.
+- [Themes](https://github.com/Amarel-Taylor-Scott/physicsreel/blob/main/README.md#themes): A theme fixes the family; the seed picks the palette (with hard WCAG contrast floors, tested across 200 seeds per recipe), the type pairing, the background parameters and the
+- [Recording](https://github.com/Amarel-Taylor-Scott/physicsreel/blob/main/README.md#recording): QA stills: --shots "1.6,9,20". Sizes: portrait (default), square, landscape, or any WxH.
+
+## Parts
+
+- [physicsreel/__init__.py](https://github.com/Amarel-Taylor-Scott/physicsreel/blob/main/physicsreel/__init__.py): physicsreel, deterministic physics-simulation reels. File physicsreel/__init__.py.
+- [palette.py](https://github.com/Amarel-Taylor-Scott/physicsreel/blob/main/physicsreel/palette.py): Seeded palette recipes with a hard legibility guarantee. File physicsreel/palette.py.
+- [physics.py](https://github.com/Amarel-Taylor-Scott/physicsreel/blob/main/physicsreel/physics.py): The physics: real equations of motion, integrated in Python at generate time. File physicsreel/physics.py.
+- [prng.py](https://github.com/Amarel-Taylor-Scott/physicsreel/blob/main/physicsreel/prng.py): Deterministic PRNG, mulberry32, bit-identical to the JS engine's stream. File physicsreel/prng.py.
+- [record.py](https://github.com/Amarel-Taylor-Scott/physicsreel/blob/main/physicsreel/record.py): Record a physicsreel reel (or any contract-honoring scene) to social-ready MP4. File physicsreel/record.py.
+- [render.py](https://github.com/Amarel-Taylor-Scott/physicsreel/blob/main/physicsreel/render.py): Spec → one self-contained HTML file. File physicsreel/render.py.
+- [scene.py](https://github.com/Amarel-Taylor-Scott/physicsreel/blob/main/physicsreel/scene.py): Scene model: the input JSON for one physics reel, validated thoroughly. File physicsreel/scene.py.
+- [spec.py](https://github.com/Amarel-Taylor-Scott/physicsreel/blob/main/physicsreel/spec.py): Scene + seed + theme → the full deterministic spec the JS engine renders. File physicsreel/spec.py.
+
+## Data and settings
+
+- [double_pendulum.json](https://github.com/Amarel-Taylor-Scott/physicsreel/blob/main/examples/double_pendulum.json): Data file examples/double_pendulum.json of physicsreel. Fields: title, kicker, system, params, takeaway, cta.
+- [lissajous.json](https://github.com/Amarel-Taylor-Scott/physicsreel/blob/main/examples/lissajous.json): Data file examples/lissajous.json of physicsreel. Fields: title, kicker, system, params, takeaway, cta.
+- [lorenz.json](https://github.com/Amarel-Taylor-Scott/physicsreel/blob/main/examples/lorenz.json): Data file examples/lorenz.json of physicsreel. Fields: title, kicker, system, params, takeaway, cta.
+- [orbit.json](https://github.com/Amarel-Taylor-Scott/physicsreel/blob/main/examples/orbit.json): Data file examples/orbit.json of physicsreel. Fields: title, kicker, system, params, takeaway, cta.
+- [pendulum_wave.json](https://github.com/Amarel-Taylor-Scott/physicsreel/blob/main/examples/pendulum_wave.json): Data file examples/pendulum_wave.json of physicsreel. Fields: title, kicker, system, params, takeaway, cta.
+- [projectile.json](https://github.com/Amarel-Taylor-Scott/physicsreel/blob/main/examples/projectile.json): Data file examples/projectile.json of physicsreel. Fields: title, kicker, system, params, takeaway, cta.
+
+## As data
+
+- [graph/items.jsonl](https://github.com/Amarel-Taylor-Scott/physicsreel/blob/main/graph/items.jsonl): everything above, one JSON object a line
+- [graph/connections.jsonl](https://github.com/Amarel-Taylor-Scott/physicsreel/blob/main/graph/connections.jsonl): what belongs to what
